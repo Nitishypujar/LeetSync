@@ -763,11 +763,18 @@ function App() {
             </p>
           </div>
           <div className="refresh-actions">
-            <span className="refresh-timestamp">
+            <time
+              className="refresh-timestamp"
+              dateTime={
+                lastUpdatedAt === null
+                  ? undefined
+                  : new Date(lastUpdatedAt).toISOString()
+              }
+            >
               {lastUpdatedAt === null
                 ? 'Status not checked yet'
                 : `Updated ${formatDashboardRefreshTime(lastUpdatedAt)}`}
-            </span>
+            </time>
             <button
               type="button"
               className="live-label refresh-button"

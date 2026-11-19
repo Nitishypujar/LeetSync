@@ -11,6 +11,7 @@ export function formatDashboardRefreshTime(
   timestamp: number | null,
   locale?: string,
   timeZone?: string,
+  nowTimestamp?: number,
 ): string;
 
 export function getSubmissionSyncSummary(

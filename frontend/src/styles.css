@@ -735,16 +735,6 @@ p {
     font-size: 9px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 /* Dashboard refinement: stronger hierarchy, readable sizing and clear states. */
 :root {
   color: #172a22;
@@ -1133,6 +1123,17 @@ body {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .refresh-actions {
   display: flex;
   align-items: center;
@@ -1305,11 +1306,5 @@ body {
 
   .confirmation-actions .button {
     width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .refresh-button .refreshing {
-    animation: none;
   }
 }

@@ -1,9 +1,34 @@
-export function formatDashboardRefreshTime(timestamp, locale, timeZone) {
+export function formatDashboardRefreshTime(
+  timestamp,
+  locale,
+  timeZone,
+  nowTimestamp = Date.now(),
+) {
   if (!Number.isFinite(timestamp)) return 'Waiting for an update';
 
+  const dateKey = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
+  });
+  const dateParts = (value) =>
+    dateKey
+      .formatToParts(value)
+      .filter((part) => ['year', 'month', 'day'].includes(part.type))
+      .map((part) => part.value)
+      .join('-');
+  if (dateParts(timestamp) === dateParts(nowTimestamp)) {
+    return `today at ${new Intl.DateTimeFormat(locale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(timeZone ? { timeZone } : {}),
+    }).format(timestamp)}`;
+  }
+
   return new Intl.DateTimeFormat(locale, {
-    hour: 'numeric',
-    minute: '2-digit',
+    dateStyle: 'medium',
+    timeStyle: 'short',
     ...(timeZone ? { timeZone } : {}),
   }).format(timestamp);
 }

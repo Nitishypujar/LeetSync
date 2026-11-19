@@ -11,12 +11,14 @@
       <header>
         <span class="brand-mark">L</span>
         <div><strong>LeetSync</strong><small>Browser connection</small></div>
-        <span id="status-dot" class="dot"></span>
+        <span id="status-dot" class="dot" aria-hidden="true"></span>
       </header>
       <section class="account-card">
         <span class="label">LEETCODE ACCOUNT</span>
         <strong id="account">Not detected</strong>
-        <p id="status">Open LeetCode to detect your signed-in account.</p>
+        <p id="status" role="status" aria-live="polite">
+          Open LeetCode to detect your signed-in account.
+        </p>
       </section>
       <div class="detail-row">
         <span>Last delivered</span><b id="last-sync">Not yet</b>
@@ -24,7 +26,7 @@
       <div class="detail-row">
         <span>Saved to send</span><b id="queue-count">0</b>
       </div>
-      <p id="notice" role="status"></p>
+      <p id="notice" role="status" aria-live="polite"></p>
       <button id="open-dashboard" class="primary">Open dashboard</button>
       <button id="disconnect" class="quiet" hidden>
         Disconnect this browser
@@ -33,6 +35,25 @@
         Discard saved submissions
       </button>
     </main>
+    <dialog
+      id="confirmation-dialog"
+      aria-labelledby="confirmation-title"
+      aria-describedby="confirmation-description"
+    >
+      <section class="confirmation-card">
+        <p class="confirmation-eyebrow">PLEASE CONFIRM</p>
+        <h2 id="confirmation-title">Confirm this action</h2>
+        <p id="confirmation-description"></p>
+        <div class="confirmation-actions">
+          <button id="confirmation-cancel" class="quiet" type="button">
+            Cancel
+          </button>
+          <button id="confirmation-accept" class="danger" type="button">
+            Continue
+          </button>
+        </div>
+      </section>
+    </dialog>
     <script src="popup.js"></script>
   </body>
 </html>

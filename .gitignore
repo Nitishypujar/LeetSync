@@ -10,3 +10,6 @@ backend/src/generated/prisma/
 .DS_Store
 .vscode/
 .idea/
+*.zip
+tmp/
+wallpaper_exports/

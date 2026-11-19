@@ -10,14 +10,39 @@ test('refresh label handles an unavailable timestamp', () => {
   assert.equal(formatDashboardRefreshTime(Number.NaN), 'Waiting for an update');
 });
 
-test('refresh label formats the last successful refresh time', () => {
+test('refresh label says when a successful refresh happened today', () => {
   assert.equal(
     formatDashboardRefreshTime(
       Date.parse('2026-10-26T12:34:00Z'),
       'en-US',
       'UTC',
+      Date.parse('2026-10-26T14:00:00Z'),
     ),
-    '12:34 PM',
+    'today at 12:34 PM',
+  );
+});
+
+test('refresh label includes the full date when cached dashboard data is older', () => {
+  assert.equal(
+    formatDashboardRefreshTime(
+      Date.parse('2026-10-25T12:34:00Z'),
+      'en-US',
+      'UTC',
+      Date.parse('2026-10-26T14:00:00Z'),
+    ),
+    'Oct 25, 2026, 12:34 PM',
+  );
+});
+
+test('refresh label compares dates in the viewer timezone', () => {
+  assert.equal(
+    formatDashboardRefreshTime(
+      Date.parse('2026-10-26T22:00:00Z'),
+      'en-US',
+      'Asia/Kolkata',
+      Date.parse('2026-10-26T18:00:00Z'),
+    ),
+    'Oct 27, 2026, 3:30 AM',
   );
 });
 

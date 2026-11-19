@@ -48,6 +48,24 @@ passed lint, type checks, 74 backend tests, 37 frontend/extension tests,
 production builds, and formatting. Seven database integration tests remain
 skipped because no disposable local PostgreSQL database was configured.
 
+**Additional dashboard and extension polish (2026-10-26):** refresh timestamps
+now identify same-day updates as today and show a full date for older cached
+data; the timestamp is exposed semantically to assistive technology. Dashboard
+and extension animations respect the reduced-motion preference. Extension
+popup labels are larger and higher contrast, status/action feedback is announced
+to screen readers, and disconnect/discard actions use an in-popup confirmation
+dialog with explicit queue-retention or permanent-deletion wording. The popup
+also validates its saved API origin against the extension's declared hosts
+before opening the dashboard or sending the browser token during disconnect.
+Regression tests cover timezone rollover, older data, reduced motion, popup
+action cancellation, and refusing an unapproved server origin. Prettier now
+skips the workspace `tmp/`
+document-analysis artifacts so locally generated user files do not break the
+source formatting gate. The integrated local CI run passed lint, type checks,
+74 backend tests, 46 frontend/extension tests, production builds, and formatting;
+seven database tests were skipped because a disposable local PostgreSQL database
+is not configured.
+
 The ignored `backend/.env` resolves to a non-local database target. This pass
 adds a local-target guard to development API/worker startup, local encryption
 key rotation, Prisma migration, and database-test commands. The guard accepts

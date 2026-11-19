@@ -6,13 +6,62 @@ const queueCount = document.querySelector('#queue-count');
 const notice = document.querySelector('#notice');
 const disconnect = document.querySelector('#disconnect');
 const discard = document.querySelector('#discard');
+const confirmationDialog = document.querySelector('#confirmation-dialog');
+const confirmationTitle = document.querySelector('#confirmation-title');
+const confirmationDescription = document.querySelector(
+  '#confirmation-description',
+);
+const confirmationCancel = document.querySelector('#confirmation-cancel');
+const confirmationAccept = document.querySelector('#confirmation-accept');
+
+function confirmInPopup({ title, description, acceptLabel }) {
+  if (
+    typeof confirmationDialog.showModal !== 'function' ||
+    confirmationDialog.open
+  ) {
+    return Promise.resolve(false);
+  }
+
+  confirmationTitle.textContent = title;
+  confirmationDescription.textContent = description;
+  confirmationAccept.textContent = acceptLabel;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (confirmed, closeDialog = true) => {
+      if (settled) return;
+      settled = true;
+      confirmationAccept.removeEventListener('click', onAccept);
+      confirmationCancel.removeEventListener('click', onCancel);
+      confirmationDialog.removeEventListener('cancel', onEscape);
+      confirmationDialog.removeEventListener('click', onBackdrop);
+      if (closeDialog && confirmationDialog.open) confirmationDialog.close();
+      resolve(confirmed);
+    };
+    const onAccept = () => finish(true);
+    const onCancel = () => finish(false);
+    const onEscape = () => finish(false, false);
+    const onBackdrop = (event) => {
+      if (event.target === confirmationDialog) finish(false);
+    };
+
+    confirmationAccept.addEventListener('click', onAccept);
+    confirmationCancel.addEventListener('click', onCancel);
+    confirmationDialog.addEventListener('cancel', onEscape);
+    confirmationDialog.addEventListener('click', onBackdrop);
+    confirmationDialog.showModal();
+    confirmationCancel.focus();
+  });
+}
 
 function formatDate(value) {
-  if (!value) return 'Not yet';
+  if (value === null || value === undefined || value === '') return 'Not yet';
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return 'Unknown';
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'short',
     timeStyle: 'short',
-  }).format(new Date(value));
+  }).format(timestamp);
 }
 
 function configuredDashboardUrl() {
@@ -29,20 +78,57 @@ function configuredDashboardUrl() {
   return 'http://localhost:5173';
 }
 
+function allowedOrigin(value, patterns) {
+  try {
+    const candidate = new URL(value);
+    if (
+      !['http:', 'https:'].includes(candidate.protocol) ||
+      candidate.username ||
+      candidate.password ||
+      candidate.pathname !== '/' ||
+      candidate.search ||
+      candidate.hash
+    ) {
+      return null;
+    }
+    const allowed = patterns.some((pattern) => {
+      try {
+        return (
+          new URL(pattern.replace(/\/\*$/, '')).origin === candidate.origin
+        );
+      } catch {
+        return false;
+      }
+    });
+    return allowed ? candidate.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function allowedApiOrigin(apiBase) {
+  const patterns = chrome.runtime.getManifest().host_permissions ?? [];
+  return allowedOrigin(apiBase, patterns);
+}
+
 function dashboardUrlForApi(apiBase) {
   const configured = configuredDashboardUrl();
-  try {
-    const api = new URL(apiBase);
-    if (api.origin === 'https://api.leetsync.app') {
-      return 'https://app.leetsync.app';
-    }
-    if (api.hostname === 'localhost' || api.hostname === '127.0.0.1') {
-      return `http://${api.hostname}:5173`;
-    }
-    return api.origin;
-  } catch {
-    return configured;
+  const apiOrigin = allowedApiOrigin(apiBase);
+  if (!apiOrigin) return configured;
+
+  const dashboardPatterns =
+    chrome.runtime.getManifest().externally_connectable?.matches ?? [];
+  if (apiOrigin === 'https://api.leetsync.app') {
+    return (
+      allowedOrigin('https://app.leetsync.app', dashboardPatterns) ?? configured
+    );
   }
+  const api = new URL(apiOrigin);
+  if (api.hostname === 'localhost' || api.hostname === '127.0.0.1') {
+    const localDashboard = `http://${api.hostname}:5173`;
+    return allowedOrigin(localDashboard, dashboardPatterns) ?? configured;
+  }
+  return allowedOrigin(apiOrigin, dashboardPatterns) ?? configured;
 }
 
 async function refresh() {
@@ -57,10 +143,14 @@ async function refresh() {
   });
   account.textContent = state.detectedUsername || 'Not detected';
   lastSync.textContent = formatDate(state.lastSyncAt);
-  queueCount.textContent = String(state.pendingSubmissions.length);
-  discard.hidden = state.pendingSubmissions.length === 0;
+  const pendingSubmissions = Array.isArray(state.pendingSubmissions)
+    ? state.pendingSubmissions
+    : [];
+  queueCount.textContent = String(pendingSubmissions.length);
+  discard.hidden = pendingSubmissions.length === 0;
   statusDot.classList.toggle('active', state.extensionStatus === 'connected');
-  disconnect.hidden = !state.extensionToken;
+  disconnect.hidden =
+    typeof state.extensionToken !== 'string' || !state.extensionToken;
   const labels = {
     connected: 'Connected. Accepted submissions sync automatically.',
     mismatch:
@@ -96,18 +186,27 @@ document
 
 disconnect.addEventListener('click', async () => {
   if (
-    !window.confirm(
-      'Disconnect this browser from LeetSync? Saved submissions will remain on this browser and may be sent if you reconnect later.',
-    )
+    !(await confirmInPopup({
+      title: 'Disconnect this browser?',
+      description:
+        'LeetSync will stop sending from this browser. Saved submissions stay here and may be sent if you reconnect later.',
+      acceptLabel: 'Disconnect browser',
+    }))
   )
     return;
   disconnect.disabled = true;
   try {
     const state = await chrome.storage.local.get(['apiBase', 'extensionToken']);
-    if (state.extensionToken) {
-      const response = await fetch(`${state.apiBase}/api/extension/unpair`, {
+    const apiBase = allowedApiOrigin(state.apiBase);
+    const extensionToken =
+      typeof state.extensionToken === 'string' ? state.extensionToken : '';
+    if (extensionToken && !apiBase) {
+      throw new Error('The saved server address is not permitted.');
+    }
+    if (extensionToken) {
+      const response = await fetch(`${apiBase}/api/extension/unpair`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${state.extensionToken}` },
+        headers: { Authorization: `Bearer ${extensionToken}` },
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok && response.status !== 401) {
@@ -127,12 +226,17 @@ disconnect.addEventListener('click', async () => {
 
 discard.addEventListener('click', async () => {
   const state = await chrome.storage.local.get({ pendingSubmissions: [] });
-  const count = state.pendingSubmissions.length;
+  const pendingSubmissions = Array.isArray(state.pendingSubmissions)
+    ? state.pendingSubmissions
+    : [];
+  const count = pendingSubmissions.length;
   if (!count) return refresh();
   if (
-    !window.confirm(
-      `Permanently discard ${count} unsent saved submission${count === 1 ? '' : 's'} from this browser? A submission already being sent may still sync. This cannot be undone.`,
-    )
+    !(await confirmInPopup({
+      title: 'Discard saved submissions?',
+      description: `Permanently remove ${count} unsent saved submission${count === 1 ? '' : 's'} from this browser. A submission already being sent may still sync. This cannot be undone.`,
+      acceptLabel: 'Discard submissions',
+    }))
   )
     return;
   chrome.runtime.sendMessage({ type: 'discard-pending' }, async (response) => {
