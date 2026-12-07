@@ -1547,6 +1547,80 @@ button:disabled {
   color: #991b1b;
 }
 
+.health-alert-panel {
+  border-color: #5c4618;
+  background: linear-gradient(180deg, #1b160d 0%, #11151d 100%);
+}
+
+.health-alert-head {
+  margin-bottom: 14px;
+}
+
+.health-alert-head .eyebrow {
+  color: #fbbf24;
+}
+
+.health-alert-head h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #f8fafc;
+}
+
+.health-alert-list {
+  display: grid;
+  gap: 10px;
+}
+
+.health-alert-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #171c26;
+  border: 1px solid #2b3343;
+}
+
+.health-alert-item div {
+  display: grid;
+  gap: 3px;
+}
+
+.health-alert-item b {
+  font-size: 13.5px;
+  color: #f8fafc;
+}
+
+.health-alert-item small {
+  font-size: 12px;
+  color: #9aa7b8;
+}
+
+[data-theme='light'] .health-alert-panel {
+  border-color: #e2c275;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+}
+
+[data-theme='light'] .health-alert-head .eyebrow {
+  color: #92400e;
+}
+
+[data-theme='light'] .health-alert-head h2,
+[data-theme='light'] .health-alert-item b {
+  color: #16261d;
+}
+
+[data-theme='light'] .health-alert-item {
+  background: #fefce8;
+  border-color: #ebd696;
+}
+
+[data-theme='light'] .health-alert-item small {
+  color: #574a29;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
