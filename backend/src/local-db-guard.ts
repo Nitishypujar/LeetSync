@@ -8,15 +8,15 @@ const LOCAL_DATABASE_HOSTS = new Set([
   'postgres',
 ]);
 
-function parseDatabaseUrlFromEnvFile(contents: string): string | undefined {
+function parseEnvVarFromEnvFile(
+  contents: string,
+  varName: string,
+): string | undefined {
   for (const line of contents.split(/\r?\n/)) {
     const assignment = line.trim().replace(/^export\s+/, '');
     const separator = assignment.indexOf('=');
 
-    if (
-      separator < 0 ||
-      assignment.slice(0, separator).trim() !== 'DATABASE_URL'
-    ) {
+    if (separator < 0 || assignment.slice(0, separator).trim() !== varName) {
       continue;
     }
 
@@ -40,20 +40,28 @@ function parseDatabaseUrlFromEnvFile(contents: string): string | undefined {
   return undefined;
 }
 
-export function resolveDatabaseUrl(
+export function resolveEnvVar(
   environment: NodeJS.ProcessEnv = process.env,
   envFilePath = resolve(process.cwd(), '.env'),
+  varName = 'DATABASE_URL',
 ): string | undefined {
-  if (environment.DATABASE_URL !== undefined) {
-    return environment.DATABASE_URL.trim();
+  if (environment[varName] !== undefined) {
+    return environment[varName]?.trim();
   }
 
   try {
-    return parseDatabaseUrlFromEnvFile(readFileSync(envFilePath, 'utf8'));
+    return parseEnvVarFromEnvFile(readFileSync(envFilePath, 'utf8'), varName);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+}
+
+export function resolveDatabaseUrl(
+  environment: NodeJS.ProcessEnv = process.env,
+  envFilePath = resolve(process.cwd(), '.env'),
+): string | undefined {
+  return resolveEnvVar(environment, envFilePath, 'DATABASE_URL');
 }
 
 export function isLocalDatabaseUrl(databaseUrl: string): boolean {
@@ -71,8 +79,27 @@ export function isLocalDatabaseUrl(databaseUrl: string): boolean {
 
 export function assertLocalDatabaseTarget(
   environment: NodeJS.ProcessEnv = process.env,
-  envFilePath?: string,
+  envFilePath = resolve(process.cwd(), '.env'),
 ): void {
+  const allowRemote =
+    environment.LEETSYNC_ALLOW_REMOTE_DEV_DB !== undefined ||
+    environment.ALLOW_REMOTE_DEV_DB !== undefined
+      ? environment.LEETSYNC_ALLOW_REMOTE_DEV_DB === 'true' ||
+        environment.ALLOW_REMOTE_DEV_DB === 'true'
+      : environment.DATABASE_URL !== undefined
+        ? false
+        : resolveEnvVar(
+            environment,
+            envFilePath,
+            'LEETSYNC_ALLOW_REMOTE_DEV_DB',
+          ) === 'true' ||
+          resolveEnvVar(environment, envFilePath, 'ALLOW_REMOTE_DEV_DB') ===
+            'true';
+
+  if (allowRemote) {
+    return;
+  }
+
   const databaseUrl = resolveDatabaseUrl(environment, envFilePath);
   if (!databaseUrl) {
     throw new Error(

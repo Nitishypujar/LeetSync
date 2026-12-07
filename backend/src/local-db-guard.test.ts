@@ -49,6 +49,16 @@ describe('local database safety guard', () => {
     ).toThrow(/only accepts localhost/);
   });
 
+  it('permits a remote target when LEETSYNC_ALLOW_REMOTE_DEV_DB is true', () => {
+    expect(() =>
+      assertLocalDatabaseTarget({
+        DATABASE_URL:
+          'postgresql://user:password@aws-0.pooler.supabase.com:5432/postgres',
+        LEETSYNC_ALLOW_REMOTE_DEV_DB: 'true',
+      }),
+    ).not.toThrow();
+  });
+
   it('reads a quoted DATABASE_URL from an env file without displaying it', () => {
     const envFile = temporaryEnvFile(
       'NODE_ENV=development\nDATABASE_URL="postgresql://user:password@localhost:5432/leetsync"\n',
