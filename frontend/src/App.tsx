@@ -27,7 +27,7 @@ const EDGE_ADDONS_URL = approvedStoreUrl(
 let csrfToken = '';
 
 type DashboardData = {
-  account: { githubLogin: string };
+  account: { githubLogin: string; displayName: string };
   github: { connected: boolean; status: string; expiresAt: string | null };
   leetcode: {
     connected: boolean;
@@ -45,6 +45,12 @@ type DashboardData = {
   } | null;
   extension: { paired: boolean; connected: boolean; lastSeenAt: string | null };
   counts: { total: number; jobs: Record<string, number> };
+  pagination?: {
+    total: number;
+    limit: number;
+    offset: number;
+    hasMore: boolean;
+  };
   submissions: Array<{
     id: string;
     problem: {
@@ -324,6 +330,13 @@ function App() {
   const [notice, setNotice] = useState('');
   const [username, setUsername] = useState('');
   const [usernameSaved, setUsernameSaved] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [displayNameSaved, setDisplayNameSaved] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'SYNCED' | 'PENDING' | 'FAILED'
+  >('ALL');
+  const [historyLimit, setHistoryLimit] = useState(30);
   const [extensionAvailable, setExtensionAvailable] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -338,67 +351,91 @@ function App() {
   const pairingToken = useRef<string | null>(null);
   const hasDashboard = dashboard !== null;
 
-  const loadDashboard = useCallback(async (initial = false) => {
-    if (dashboardLoadInProgress.current) return;
-    dashboardLoadInProgress.current = true;
-    if (!initial) setRefreshing(true);
-    try {
-      const bootstrap = await request<{ csrfToken: string }>(
-        '/api/auth/bootstrap',
-      );
-      csrfToken = bootstrap.csrfToken;
-      const data = await request<DashboardData>('/api/dashboard');
-      setLastUpdatedAt(Date.now());
-      setDashboard(data);
-      if (
-        errorSource.current === 'load' ||
-        (errorSource.current === 'setup' && data.repository?.installed)
-      ) {
-        errorSource.current = null;
-        setError('');
-      }
-      if (initial) setUsername(data.leetcode?.username ?? '');
-      if (
-        data.github.connected &&
-        data.leetcode?.connected &&
-        data.repository &&
-        !data.repository.installed &&
-        !installationVerifyAttempted.current
-      ) {
-        installationVerifyAttempted.current = true;
-        try {
-          const verification = await request<{ installed: boolean }>(
-            '/api/github/installation/verify',
-            {
-              method: 'POST',
-              body: '{}',
-            },
-          );
-          if (verification.installed) {
-            const refreshed = await request<DashboardData>('/api/dashboard');
-            setDashboard(refreshed);
-          }
-        } catch (setupError) {
-          errorSource.current = 'setup';
-          setError(friendlyError(setupError));
+  const loadDashboard = useCallback(
+    async (
+      initial = false,
+      overrides?: {
+        q?: string;
+        status?: 'ALL' | 'SYNCED' | 'PENDING' | 'FAILED';
+        limit?: number;
+      },
+    ) => {
+      if (dashboardLoadInProgress.current) return;
+      dashboardLoadInProgress.current = true;
+      if (!initial) setRefreshing(true);
+      try {
+        const bootstrap = await request<{ csrfToken: string }>(
+          '/api/auth/bootstrap',
+        );
+        csrfToken = bootstrap.csrfToken;
+        const params = new URLSearchParams();
+        const activeQuery = (overrides?.q ?? searchQuery).trim();
+        const activeStatus = overrides?.status ?? statusFilter;
+        const activeLimit = overrides?.limit ?? historyLimit;
+        if (activeQuery) params.set('q', activeQuery);
+        if (activeStatus !== 'ALL') params.set('status', activeStatus);
+        params.set('limit', String(activeLimit));
+        const data = await request<DashboardData>(
+          `/api/dashboard?${params.toString()}`,
+        );
+        setLastUpdatedAt(Date.now());
+        setDashboard(data);
+        if (
+          errorSource.current === 'load' ||
+          (errorSource.current === 'setup' && data.repository?.installed)
+        ) {
+          errorSource.current = null;
+          setError('');
         }
+        if (initial) {
+          setUsername(data.leetcode?.username ?? '');
+          setDisplayName(
+            data.account.displayName || data.account.githubLogin || '',
+          );
+        }
+        if (
+          data.github.connected &&
+          data.leetcode?.connected &&
+          data.repository &&
+          !data.repository.installed &&
+          !installationVerifyAttempted.current
+        ) {
+          installationVerifyAttempted.current = true;
+          try {
+            const verification = await request<{ installed: boolean }>(
+              '/api/github/installation/verify',
+              {
+                method: 'POST',
+                body: '{}',
+              },
+            );
+            if (verification.installed) {
+              const refreshed = await request<DashboardData>('/api/dashboard');
+              setDashboard(refreshed);
+            }
+          } catch (setupError) {
+            errorSource.current = 'setup';
+            setError(friendlyError(setupError));
+          }
+        }
+      } catch (loadError) {
+        if (
+          loadError instanceof Error &&
+          (loadError as Error & { status?: number }).status === 401
+        ) {
+          setDashboard(null);
+        } else {
+          errorSource.current = 'load';
+          setError(friendlyError(loadError));
+        }
+      } finally {
+        dashboardLoadInProgress.current = false;
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (loadError) {
-      if (
-        loadError instanceof Error &&
-        (loadError as Error & { status?: number }).status === 401
-      ) {
-        setDashboard(null);
-      } else {
-        errorSource.current = 'load';
-        setError(friendlyError(loadError));
-      }
-    } finally {
-      dashboardLoadInProgress.current = false;
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [historyLimit, searchQuery, statusFilter],
+  );
 
   useEffect(() => {
     const auth = new URLSearchParams(window.location.search).get('auth');
@@ -568,6 +605,22 @@ function App() {
     }
   };
 
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await run(async () => {
+      const updated = await request<{ displayName: string }>(
+        '/api/account/profile',
+        {
+          method: 'POST',
+          body: JSON.stringify({ displayName: displayName.trim() }),
+        },
+      );
+      setDisplayName(updated.displayName);
+      setDisplayNameSaved(true);
+      setNotice('Name saved. Future GitHub commits will use this author name.');
+    });
+  };
+
   const saveUsername = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await run(async () => {
@@ -688,15 +741,19 @@ function App() {
               <em>Saved to your GitHub.</em>
             </h1>
             <p className="hero-copy">
-              Sign in once and add your LeetCode username. LeetSync handles the
-              repository and browser connection for you.
+              Connect your GitHub, name, and LeetCode username once. Every
+              Accepted submission is automatically organized and committed to
+              your repository.
             </p>
-            <a
-              className="button button-primary"
-              href={`${API_BASE}/api/auth/github`}
-            >
-              Sign in with GitHub <span aria-hidden="true">↗</span>
-            </a>
+            <div className="hero-actions">
+              <a
+                className="button button-primary"
+                href={`${API_BASE}/api/auth/github`}
+              >
+                Sign in with GitHub <span aria-hidden="true">↗</span>
+              </a>
+              <span className="hero-badge">Zero LeetCode passwords stored</span>
+            </div>
             <p className="subtle">
               Your LeetCode password and session stay in your browser.
             </p>
@@ -706,13 +763,39 @@ function App() {
               <i />
               <i />
               <i />
-              <span>Accepted</span>
+              <span>Accepted · 0 ms</span>
             </div>
-            <pre>{`class Solution:\n    def solve(self, data):\n        return answer`}</pre>
+            <pre>{`// solutions/169-majority-element/solution.cpp\nclass Solution {\npublic:\n    int majorityElement(vector<int>& nums) {\n        int cand = 0, count = 0;\n        for (int x : nums) {\n            if (count == 0) cand = x;\n            count += (x == cand) ? 1 : -1;\n        }\n        return cand;\n    }\n};`}</pre>
             <div className="hero-sync">
-              ✓ <span>Committed to GitHub</span>
+              ✓ <span>Committed to Nitishypujar/leetcode-solutions</span>
             </div>
           </div>
+        </section>
+        <section className="how-it-works" aria-label="How LeetSync works">
+          <article className="step-card">
+            <span className="step-num">01</span>
+            <h2>Link once</h2>
+            <p>
+              Sign in with GitHub, set your author name, and connect your
+              LeetCode username with the browser extension.
+            </p>
+          </article>
+          <article className="step-card">
+            <span className="step-num">02</span>
+            <h2>Solve as usual</h2>
+            <p>
+              LeetSync watches only for Accepted results, verifies ownership,
+              and ignores failed or incomplete attempts.
+            </p>
+          </article>
+          <article className="step-card">
+            <span className="step-num">03</span>
+            <h2>Clean repo history</h2>
+            <p>
+              Each problem lands in its own numbered folder with source code,
+              README, and your submission timestamp.
+            </p>
+          </article>
         </section>
         {error && (
           <p className="notice notice-error" role="alert">
@@ -725,11 +808,17 @@ function App() {
 
   const queued =
     (dashboard.counts.jobs.pending ?? 0) + (dashboard.counts.jobs.running ?? 0);
+  const syncedCount = dashboard.counts.jobs.synced ?? 0;
+  const totalCount = dashboard.counts.total;
+  const syncPercent =
+    totalCount > 0 ? Math.round((syncedCount / totalCount) * 100) : 100;
   const usernameLinked = Boolean(dashboard.leetcode?.connected);
   const syncSummary = getSubmissionSyncSummary(
     dashboard.counts.total,
     dashboard.counts.jobs,
   );
+  const displayTitle =
+    dashboard.account.displayName || dashboard.account.githubLogin;
 
   return (
     <main className="app-shell">
@@ -739,10 +828,24 @@ function App() {
           <span>LeetSync</span>
         </a>
         <div className="account-actions">
+          {dashboard.repository?.installed && (
+            <a
+              className="repo-pill"
+              href={dashboard.repository.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span className="repo-dot" aria-hidden="true" />
+              {dashboard.repository.owner}/{dashboard.repository.name} ↗
+            </a>
+          )}
           <span className="avatar">
-            {dashboard.account.githubLogin.slice(0, 1).toUpperCase()}
+            {displayTitle.slice(0, 1).toUpperCase()}
           </span>
-          <b>@{dashboard.account.githubLogin}</b>
+          <div className="account-identity">
+            <b>{displayTitle}</b>
+            <small>@{dashboard.account.githubLogin}</small>
+          </div>
           <button
             className="button button-quiet"
             onClick={() => void signOut()}
@@ -813,27 +916,44 @@ function App() {
         )}
 
         <section className="stats" aria-label="Submission totals">
-          <article>
+          <article className="stat-accepted">
             <span>ACCEPTED</span>
             <strong>{dashboard.counts.total}</strong>
             <small>Accepted submissions</small>
           </article>
-          <article>
+          <article className="stat-queued">
             <span>QUEUED</span>
             <strong>{queued}</strong>
             <small>Waiting for GitHub</small>
           </article>
-          <article>
+          <article className="stat-synced">
             <span>SYNCED</span>
-            <strong>{dashboard.counts.jobs.synced ?? 0}</strong>
+            <strong>{syncedCount}</strong>
             <small>Committed to your repo</small>
           </article>
-          <article>
+          <article className="stat-failed">
             <span>FAILED</span>
             <strong>{dashboard.counts.jobs.failed ?? 0}</strong>
             <small>Ready for retry</small>
           </article>
         </section>
+
+        {totalCount > 0 && (
+          <div className="sync-progress-wrap" aria-label="Sync completion">
+            <div className="sync-progress-meta">
+              <span>Repository sync coverage</span>
+              <b>
+                {syncedCount} / {totalCount} ({syncPercent}%)
+              </b>
+            </div>
+            <div className="sync-progress-track">
+              <div
+                className="sync-progress-fill"
+                style={{ width: `${syncPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         {!dashboard.extension.paired && (
           <section
@@ -990,45 +1110,85 @@ function App() {
             </div>
           </div>
 
-          <form
-            className="username-form"
-            onSubmit={(event) => void saveUsername(event)}
-          >
-            <label htmlFor="leetcode-username">LeetCode username</label>
-            <div className="input-row">
-              <input
-                id="leetcode-username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="your-username"
-                maxLength={39}
-                required
-              />
-              {usernameLinked &&
-              username.trim().toLowerCase() ===
-                dashboard.leetcode?.username.toLowerCase() ? (
-                <span className="username-connected" role="status">
-                  <span aria-hidden="true">✓</span> Connected
-                </span>
-              ) : (
+          <div className="setup-forms">
+            <form
+              className="username-form"
+              onSubmit={(event) => void saveProfile(event)}
+            >
+              <label htmlFor="display-name">
+                Your name (Git commit author)
+              </label>
+              <div className="input-row">
+                <input
+                  id="display-name"
+                  value={displayName}
+                  onChange={(event) => {
+                    setDisplayName(event.target.value);
+                    setDisplayNameSaved(false);
+                  }}
+                  placeholder="Nitish Y Pujar"
+                  maxLength={100}
+                  required
+                />
                 <button
-                  className="button button-primary"
-                  disabled={busy || !username.trim()}
+                  className="button button-quiet"
+                  disabled={
+                    busy ||
+                    !displayName.trim() ||
+                    displayName.trim() ===
+                      (dashboard.account.displayName ||
+                        dashboard.account.githubLogin)
+                  }
                 >
-                  {usernameSaved || dashboard.leetcode
-                    ? 'Save username'
-                    : 'Connect LeetCode'}
+                  {displayNameSaved ? 'Saved ✓' : 'Save name'}
                 </button>
-              )}
-            </div>
-            <small>
-              {dashboard.leetcode?.mismatch
-                ? `This browser is signed in as ${dashboard.leetcode.detectedUsername}. Switch to ${dashboard.leetcode.username} on LeetCode to sync.`
-                : usernameLinked
-                  ? `Detected ${dashboard.leetcode?.username} in this browser.`
-                  : 'The extension detects the signed-in account. No password or profile code is needed.'}
-            </small>
-          </form>
+              </div>
+              <small>
+                Used as the author name when LeetSync commits solutions to
+                GitHub.
+              </small>
+            </form>
+
+            <form
+              className="username-form"
+              onSubmit={(event) => void saveUsername(event)}
+            >
+              <label htmlFor="leetcode-username">LeetCode username</label>
+              <div className="input-row">
+                <input
+                  id="leetcode-username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="your-username"
+                  maxLength={39}
+                  required
+                />
+                {usernameLinked &&
+                username.trim().toLowerCase() ===
+                  dashboard.leetcode?.username.toLowerCase() ? (
+                  <span className="username-connected" role="status">
+                    <span aria-hidden="true">✓</span> Connected
+                  </span>
+                ) : (
+                  <button
+                    className="button button-primary"
+                    disabled={busy || !username.trim()}
+                  >
+                    {usernameSaved || dashboard.leetcode
+                      ? 'Save username'
+                      : 'Connect LeetCode'}
+                  </button>
+                )}
+              </div>
+              <small>
+                {dashboard.leetcode?.mismatch
+                  ? `This browser is signed in as ${dashboard.leetcode.detectedUsername}. Switch to ${dashboard.leetcode.username} on LeetCode to sync.`
+                  : usernameLinked
+                    ? `Detected ${dashboard.leetcode?.username} in this browser.`
+                    : 'The extension detects the signed-in account. No password or profile code is needed.'}
+              </small>
+            </form>
+          </div>
           {!dashboard.extension.connected && (
             <p className="fix-line">
               {dashboard.extension.paired
@@ -1039,21 +1199,97 @@ function App() {
         </section>
 
         <section className="panel history-panel">
-          <div className="section-title">
+          <div className="section-title history-header">
             <div>
               <p className="eyebrow">SYNC HISTORY</p>
               <h2>Recent submissions</h2>
             </div>
-            <span className="muted">Latest 30</span>
+            <span className="muted">
+              Showing {dashboard.submissions.length} of{' '}
+              {dashboard.pagination?.total ?? dashboard.submissions.length}
+            </span>
           </div>
+
+          <div className="history-controls">
+            <form
+              className="history-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setHistoryLimit(30);
+                void loadDashboard(false, {
+                  q: searchQuery,
+                  status: statusFilter,
+                  limit: 30,
+                });
+              }}
+            >
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setSearchQuery(next);
+                  if (!next.trim()) {
+                    setHistoryLimit(30);
+                    void loadDashboard(false, {
+                      q: '',
+                      status: statusFilter,
+                      limit: 30,
+                    });
+                  }
+                }}
+                placeholder="Search #number, problem, or language…"
+                aria-label="Search submissions"
+              />
+              <button
+                type="submit"
+                className="button button-quiet"
+                disabled={refreshing}
+              >
+                Search
+              </button>
+            </form>
+            <div
+              className="filter-pills"
+              role="group"
+              aria-label="Filter by status"
+            >
+              {(['ALL', 'SYNCED', 'PENDING', 'FAILED'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`filter-pill ${statusFilter === st ? 'active' : ''}`}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setHistoryLimit(30);
+                    void loadDashboard(false, {
+                      q: searchQuery,
+                      status: st,
+                      limit: 30,
+                    });
+                  }}
+                >
+                  {st === 'ALL'
+                    ? 'All'
+                    : st === 'PENDING'
+                      ? 'Queued'
+                      : st.charAt(0) + st.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {dashboard.submissions.length === 0 ? (
             <div className="empty-state">
-              <strong>No submissions are recorded here yet</strong>
+              <strong>
+                {searchQuery.trim() || statusFilter !== 'ALL'
+                  ? 'No matching submissions found'
+                  : 'No submissions are recorded here yet'}
+              </strong>
               <p>
-                LeetSync only shows Accepted results captured after the browser
-                extension is connected. Open LeetCode in the profile with the
-                extension installed, then refresh this dashboard after a new
-                Accepted result.
+                {searchQuery.trim() || statusFilter !== 'ALL'
+                  ? 'Try clearing your search query or switching the status filter.'
+                  : 'LeetSync only shows Accepted results captured after the browser extension is connected. Open LeetCode in the profile with the extension installed, then refresh this dashboard after a new Accepted result.'}
               </p>
             </div>
           ) : (
@@ -1069,11 +1305,21 @@ function App() {
                 <article className="history-row" key={item.id}>
                   <div className="problem">
                     <b>
-                      {item.problem.number}. {item.problem.title}
+                      <a
+                        href={`https://leetcode.com/problems/${encodeURIComponent(item.problem.slug)}/`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {item.problem.number}. {item.problem.title}
+                      </a>
                     </b>
                     <small>
-                      {item.problem.difficulty} ·{' '}
-                      {item.runtime || 'Runtime n/a'} ·{' '}
+                      <span
+                        className={`diff-badge diff-${item.problem.difficulty.toLowerCase()}`}
+                      >
+                        {item.problem.difficulty}
+                      </span>{' '}
+                      · {item.runtime || 'Runtime n/a'} ·{' '}
                       {item.memory || 'Memory n/a'}
                     </small>
                   </div>
@@ -1109,6 +1355,27 @@ function App() {
                   </div>
                 </article>
               ))}
+            </div>
+          )}
+
+          {dashboard.pagination?.hasMore && (
+            <div className="load-more-wrap">
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={refreshing}
+                onClick={() => {
+                  const nextLimit = historyLimit + 30;
+                  setHistoryLimit(nextLimit);
+                  void loadDashboard(false, {
+                    q: searchQuery,
+                    status: statusFilter,
+                    limit: nextLimit,
+                  });
+                }}
+              >
+                Load more submissions
+              </button>
             </div>
           )}
         </section>

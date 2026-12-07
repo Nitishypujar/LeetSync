@@ -1,8 +1,24 @@
 import type { Express, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from './db.js';
+import type { Prisma, SyncJobStatus } from './generated/prisma/client.js';
+import { rateLimit } from './rate-limit.js';
 import { requireAuth, requireCsrf } from './sessions.js';
 import { getEnv } from './config.js';
+
+const profileSchema = z.object({
+  displayName: z.string().trim().min(1).max(100),
+});
+
+const dashboardQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().default(''),
+  status: z
+    .enum(['ALL', 'PENDING', 'RUNNING', 'SYNCED', 'FAILED', 'SKIPPED'])
+    .optional()
+    .default('ALL'),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(30),
+  offset: z.coerce.number().int().min(0).optional().default(0),
+});
 
 function plainSyncError(value: string | null): string | null {
   if (!value) return null;
@@ -26,10 +42,68 @@ function userIdFromResponse(response: Response): string {
 }
 
 export function registerDashboardRoutes(app: Express): void {
-  app.get('/api/dashboard', requireAuth, async (_req, res, next) => {
+  app.post(
+    '/api/account/profile',
+    requireAuth,
+    requireCsrf,
+    rateLimit(10, 60_000),
+    async (req, res, next) => {
+      try {
+        const parsed = profileSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'INVALID_DISPLAY_NAME' });
+          return;
+        }
+        const userId = userIdFromResponse(res);
+        const updated = await prisma.user.update({
+          where: { id: userId },
+          data: { githubDisplayName: parsed.data.displayName },
+          select: { githubDisplayName: true },
+        });
+        res.status(200).json({ displayName: updated.githubDisplayName });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get('/api/dashboard', requireAuth, async (req, res, next) => {
     try {
       const userId = userIdFromResponse(res);
-      const [user, groupedJobs, submissions, totalSubmissions] =
+      const queryParsed = dashboardQuerySchema.safeParse(req.query);
+      const { q, status, limit, offset } = queryParsed.success
+        ? queryParsed.data
+        : { q: '', status: 'ALL' as const, limit: 30, offset: 0 };
+
+      const numberQuery = /^\d+$/.test(q) ? Number.parseInt(q, 10) : null;
+      const whereSubmissions: Prisma.SubmissionWhereInput = {
+        userId,
+        ...(status !== 'ALL'
+          ? { syncJob: { is: { status: status as SyncJobStatus } } }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                {
+                  problem: {
+                    title: { contains: q, mode: 'insensitive' },
+                  },
+                },
+                {
+                  problem: {
+                    slug: { contains: q, mode: 'insensitive' },
+                  },
+                },
+                { language: { contains: q, mode: 'insensitive' } },
+                ...(numberQuery !== null && Number.isSafeInteger(numberQuery)
+                  ? [{ problem: { leetcodeNumber: numberQuery } }]
+                  : []),
+              ],
+            }
+          : {}),
+      };
+
+      const [user, groupedJobs, submissions, totalSubmissions, filteredTotal] =
         await Promise.all([
           prisma.user.findUnique({
             where: { id: userId },
@@ -56,12 +130,14 @@ export function registerDashboardRoutes(app: Express): void {
             _count: { _all: true },
           }),
           prisma.submission.findMany({
-            where: { userId },
+            where: whereSubmissions,
             include: { problem: true, syncJob: true },
             orderBy: { submittedAt: 'desc' },
-            take: 30,
+            skip: offset,
+            take: limit,
           }),
           prisma.submission.count({ where: { userId } }),
+          prisma.submission.count({ where: whereSubmissions }),
         ]);
       if (!user) {
         res.status(401).json({ error: 'UNAUTHENTICATED' });
@@ -81,7 +157,10 @@ export function registerDashboardRoutes(app: Express): void {
 
       const repo = user.repository;
       res.status(200).json({
-        account: { githubLogin: user.githubLogin },
+        account: {
+          githubLogin: user.githubLogin,
+          displayName: user.githubDisplayName ?? '',
+        },
         github: {
           connected: user.githubToken?.status === 'ACTIVE',
           status: user.githubToken?.status ?? 'REVOKED',
@@ -127,6 +206,12 @@ export function registerDashboardRoutes(app: Express): void {
           ),
         },
         counts: { total: totalSubmissions, jobs: counts },
+        pagination: {
+          total: filteredTotal,
+          limit,
+          offset,
+          hasMore: offset + submissions.length < filteredTotal,
+        },
         submissions: submissions.map((submission) => ({
           id: submission.id,
           providerSubmissionId: submission.providerSubmissionId,
