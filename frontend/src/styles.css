@@ -1354,6 +1354,199 @@ button:disabled {
   }
 }
 
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.theme-toggle:hover {
+  border-color: #3a465c;
+  color: #ffffff;
+}
+
+[data-theme='light'] body {
+  background: #f5f7f4;
+  color: #18281f;
+}
+
+[data-theme='light'] .landing,
+[data-theme='light'] .app-shell {
+  background-color: #f5f7f4;
+  background-image:
+    radial-gradient(
+      ellipse 80% 40% at 50% -10%,
+      rgba(16, 185, 129, 0.12),
+      transparent
+    ),
+    radial-gradient(#d7e0d7 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    24px 24px;
+}
+
+[data-theme='light'] .topbar {
+  background: rgba(255, 255, 255, 0.85);
+  border-bottom-color: #dde5dd;
+}
+
+[data-theme='light'] .brand,
+[data-theme='light'] .hero h1,
+[data-theme='light'] .welcome h1,
+[data-theme='light'] .section-title h2,
+[data-theme='light'] .step-card h2,
+[data-theme='light'] .stats article strong,
+[data-theme='light'] .account-identity b,
+[data-theme='light'] .problem b,
+[data-theme='light'] .status,
+[data-theme='light'] .username-form label,
+[data-theme='light'] .confirmation-card h2,
+[data-theme='light'] .empty-state strong {
+  color: #16261d;
+}
+
+[data-theme='light'] .hero h1 em,
+[data-theme='light'] .eyebrow {
+  color: #0b7a53;
+}
+
+[data-theme='light'] .hero-copy,
+[data-theme='light'] .step-card p,
+[data-theme='light'] .subtle,
+[data-theme='light'] .muted,
+[data-theme='light'] .refresh-timestamp,
+[data-theme='light'] .account-identity small,
+[data-theme='light'] .stats article span,
+[data-theme='light'] .stats article small,
+[data-theme='light'] .sync-progress-meta,
+[data-theme='light'] .heatmap-caption,
+[data-theme='light'] .check-row > span:last-child,
+[data-theme='light'] .check-row > a,
+[data-theme='light'] .username-form small,
+[data-theme='light'] .history-head,
+[data-theme='light'] .problem small,
+[data-theme='light'] .history-row time,
+[data-theme='light'] .empty-state p,
+[data-theme='light'] .footer-actions,
+[data-theme='light'] .confirmation-card > p,
+[data-theme='light'] .confirmation-card ul {
+  color: #4b5e54;
+}
+
+[data-theme='light'] .panel,
+[data-theme='light'] .step-card,
+[data-theme='light'] .stats article,
+[data-theme='light'] .bento-activity,
+[data-theme='light'] .sync-progress-wrap,
+[data-theme='light'] .cmd-modal,
+[data-theme='light'] .confirmation-card {
+  background: #ffffff;
+  border-color: #dce5dc;
+}
+
+[data-theme='light'] .check-row,
+[data-theme='light'] .history-row,
+[data-theme='light'] .empty-state,
+[data-theme='light'] .button-quiet,
+[data-theme='light'] .filter-pill,
+[data-theme='light'] .theme-toggle,
+[data-theme='light'] .cmd-trigger,
+[data-theme='light'] .live-label {
+  background: #f6f9f6;
+  border-color: #d6e1d7;
+  color: #24382d;
+}
+
+[data-theme='light'] .input-row input,
+[data-theme='light'] .history-search input,
+[data-theme='light'] .language,
+[data-theme='light'] .commit-sha-link,
+[data-theme='light'] .cmd-trigger kbd,
+[data-theme='light'] .cmd-item kbd,
+[data-theme='light'] .confirmation-phrase input {
+  background: #ffffff;
+  border-color: #cbd8cc;
+  color: #16261d;
+}
+
+[data-theme='light'] .repo-pill,
+[data-theme='light'] .hero-badge,
+[data-theme='light'] .step-num,
+[data-theme='light'] .username-connected,
+[data-theme='light'] .notice,
+[data-theme='light'] .extension-store-badge {
+  background: #e8f5ee;
+  border-color: #bde2cd;
+  color: #0b6646;
+}
+
+[data-theme='light'] .heatmap-cell {
+  background: #ebf1ec;
+  border-color: #d8e3da;
+}
+
+[data-theme='light'] .heatmap-cell.level-1 {
+  background: #86efac;
+  border-color: #4ade80;
+}
+
+[data-theme='light'] .heatmap-cell.level-2 {
+  background: #10b981;
+  border-color: #059669;
+}
+
+[data-theme='light'] .sync-progress-track {
+  background: #e6ede7;
+}
+
+[data-theme='light'] .text-button {
+  color: #0b7a53;
+}
+
+[data-theme='light'] .text-button.danger {
+  color: #b91c1c;
+}
+
+[data-theme='light'] .cmd-item {
+  color: #1f3328;
+}
+
+[data-theme='light'] .cmd-item:hover {
+  background: #edf5ef;
+  color: #0b6646;
+}
+
+[data-theme='light'] .cmd-input {
+  color: #16261d;
+}
+
+[data-theme='light'] .diff-easy,
+[data-theme='light'] .job-synced {
+  background: #e7f6ed;
+  color: #145c35;
+}
+
+[data-theme='light'] .diff-medium,
+[data-theme='light'] .job-pending,
+[data-theme='light'] .job-running {
+  background: #fef3db;
+  color: #7a4b06;
+}
+
+[data-theme='light'] .diff-hard,
+[data-theme='light'] .job-failed {
+  background: #fdebec;
+  color: #991b1b;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

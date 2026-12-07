@@ -345,6 +345,15 @@ function App() {
   const [confirmationText, setConfirmationText] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('leetsync_theme') === 'light'
+        ? 'light'
+        : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const errorSource = useRef<ErrorSource | null>(null);
   const dashboardLoadInProgress = useRef(false);
@@ -439,6 +448,15 @@ function App() {
     },
     [historyLimit, searchQuery, statusFilter],
   );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem('leetsync_theme', theme);
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
+  }, [theme]);
 
   useEffect(() => {
     const auth = new URLSearchParams(window.location.search).get('auth');
@@ -740,7 +758,19 @@ function App() {
             <span className="brand-mark">L</span>
             <span>LeetSync</span>
           </a>
-          <span className="muted">Your solutions, in sync</span>
+          <div className="account-actions">
+            <span className="muted">Your solutions, in sync</span>
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() =>
+                setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+              }
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            >
+              {theme === 'dark' ? '☀ Light' : '☾ Dark'}
+            </button>
+          </div>
         </header>
         {notice && (
           <p className="notice landing-notice" role="status" aria-live="polite">
@@ -869,6 +899,12 @@ function App() {
 
   const commandActions = [
     {
+      id: 'theme',
+      label: `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`,
+      hint: 'Theme',
+      run: () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark')),
+    },
+    {
       id: 'refresh',
       label: 'Refresh workspace status',
       hint: 'Sync latest',
@@ -932,6 +968,16 @@ function App() {
           <span>LeetSync</span>
         </a>
         <div className="account-actions">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() =>
+              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+            }
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          >
+            {theme === 'dark' ? '☀ Light' : '☾ Dark'}
+          </button>
           <button
             type="button"
             className="cmd-trigger"
