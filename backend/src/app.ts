@@ -152,6 +152,13 @@ export function createApp(): express.Express {
         res.status(400).json({ error: 'INVALID_REQUEST_BODY' });
         return;
       }
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'Unhandled API error',
+          error: error instanceof Error ? error.message : 'UnknownError',
+        }),
+      );
       res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
     },
   );
