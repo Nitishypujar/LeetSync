@@ -343,6 +343,9 @@ function App() {
   const [confirmationAction, setConfirmationAction] =
     useState<ConfirmationAction | null>(null);
   const [confirmationText, setConfirmationText] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const errorSource = useRef<ErrorSource | null>(null);
   const dashboardLoadInProgress = useRef(false);
   const installationVerifyAttempted = useRef(false);
@@ -476,6 +479,21 @@ function App() {
     }
     void loadDashboard(true);
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!hasDashboard) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandQuery('');
+        setCommandOpen((prev) => !prev);
+      } else if (event.key === 'Escape' && commandOpen) {
+        setCommandOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandOpen, hasDashboard]);
 
   useEffect(() => {
     if (!hasDashboard) return;
@@ -820,6 +838,92 @@ function App() {
   const displayTitle =
     dashboard.account.displayName || dashboard.account.githubLogin;
 
+  const diffCounts = dashboard.submissions.reduce(
+    (acc, item) => {
+      const key = item.problem.difficulty.toLowerCase();
+      if (key === 'easy') acc.easy += 1;
+      else if (key === 'medium') acc.medium += 1;
+      else if (key === 'hard') acc.hard += 1;
+      return acc;
+    },
+    { easy: 0, medium: 0, hard: 0 },
+  );
+
+  const recentDays = Array.from({ length: 14 }, (_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - (13 - index));
+    const key = day.toISOString().slice(0, 10);
+    const count = dashboard.submissions.filter(
+      (item) => item.submittedAt.slice(0, 10) === key,
+    ).length;
+    return {
+      key,
+      label: day.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+      }),
+      count,
+    };
+  });
+
+  const commandActions = [
+    {
+      id: 'refresh',
+      label: 'Refresh workspace status',
+      hint: 'Sync latest',
+      run: () => void loadDashboard(),
+    },
+    {
+      id: 'search',
+      label: 'Search submissions',
+      hint: 'Focus search',
+      run: () => searchInputRef.current?.focus(),
+    },
+    {
+      id: 'leetcode',
+      label: 'Open LeetCode',
+      hint: 'leetcode.com',
+      run: () => window.open('https://leetcode.com/', '_blank', 'noreferrer'),
+    },
+    ...(dashboard.repository?.installed
+      ? [
+          {
+            id: 'repo',
+            label: `Open ${dashboard.repository.owner}/${dashboard.repository.name}`,
+            hint: 'GitHub',
+            run: () =>
+              window.open(dashboard.repository!.url, '_blank', 'noreferrer'),
+          },
+        ]
+      : []),
+    {
+      id: 'filter-synced',
+      label: 'Filter: Synced submissions',
+      hint: 'Filter',
+      run: () => {
+        setStatusFilter('SYNCED');
+        void loadDashboard(false, {
+          q: searchQuery,
+          status: 'SYNCED',
+          limit: 30,
+        });
+      },
+    },
+    {
+      id: 'filter-all',
+      label: 'Filter: All submissions',
+      hint: 'Reset',
+      run: () => {
+        setStatusFilter('ALL');
+        setSearchQuery('');
+        void loadDashboard(false, { q: '', status: 'ALL', limit: 30 });
+      },
+    },
+  ].filter((cmd) =>
+    cmd.label.toLowerCase().includes(commandQuery.trim().toLowerCase()),
+  );
+
   return (
     <main className="app-shell">
       <header className="topbar app-topbar">
@@ -828,6 +932,18 @@ function App() {
           <span>LeetSync</span>
         </a>
         <div className="account-actions">
+          <button
+            type="button"
+            className="cmd-trigger"
+            onClick={() => {
+              setCommandQuery('');
+              setCommandOpen(true);
+            }}
+            aria-label="Open command palette"
+          >
+            <span>Quick actions</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           {dashboard.repository?.installed && (
             <a
               className="repo-pill"
@@ -915,45 +1031,72 @@ function App() {
           </p>
         )}
 
-        <section className="stats" aria-label="Submission totals">
-          <article className="stat-accepted">
-            <span>ACCEPTED</span>
-            <strong>{dashboard.counts.total}</strong>
-            <small>Accepted submissions</small>
-          </article>
-          <article className="stat-queued">
-            <span>QUEUED</span>
-            <strong>{queued}</strong>
-            <small>Waiting for GitHub</small>
-          </article>
-          <article className="stat-synced">
-            <span>SYNCED</span>
-            <strong>{syncedCount}</strong>
-            <small>Committed to your repo</small>
-          </article>
-          <article className="stat-failed">
-            <span>FAILED</span>
-            <strong>{dashboard.counts.jobs.failed ?? 0}</strong>
-            <small>Ready for retry</small>
-          </article>
-        </section>
+        <section className="bento-telemetry" aria-label="Workspace telemetry">
+          <div className="bento-main">
+            <section className="stats" aria-label="Submission totals">
+              <article className="stat-accepted">
+                <span>ACCEPTED</span>
+                <strong>{dashboard.counts.total}</strong>
+                <small>Accepted submissions</small>
+              </article>
+              <article className="stat-queued">
+                <span>QUEUED</span>
+                <strong>{queued}</strong>
+                <small>Waiting for GitHub</small>
+              </article>
+              <article className="stat-synced">
+                <span>SYNCED</span>
+                <strong>{syncedCount}</strong>
+                <small>Committed to your repo</small>
+              </article>
+              <article className="stat-failed">
+                <span>FAILED</span>
+                <strong>{dashboard.counts.jobs.failed ?? 0}</strong>
+                <small>Ready for retry</small>
+              </article>
+            </section>
 
-        {totalCount > 0 && (
-          <div className="sync-progress-wrap" aria-label="Sync completion">
-            <div className="sync-progress-meta">
-              <span>Repository sync coverage</span>
-              <b>
-                {syncedCount} / {totalCount} ({syncPercent}%)
-              </b>
-            </div>
-            <div className="sync-progress-track">
-              <div
-                className="sync-progress-fill"
-                style={{ width: `${syncPercent}%` }}
-              />
-            </div>
+            {totalCount > 0 && (
+              <div className="sync-progress-wrap" aria-label="Sync completion">
+                <div className="sync-progress-meta">
+                  <span>Repository sync coverage</span>
+                  <b>
+                    {syncedCount} / {totalCount} ({syncPercent}%)
+                  </b>
+                </div>
+                <div className="sync-progress-track">
+                  <div
+                    className="sync-progress-fill"
+                    style={{ width: `${syncPercent}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
-        )}
+
+          <aside className="bento-activity" aria-label="Recent activity">
+            <div className="bento-activity-head">
+              <p className="eyebrow">14-DAY PULSE</p>
+              <span className="diff-mix">
+                <b className="diff-easy">{diffCounts.easy}E</b>
+                <b className="diff-medium">{diffCounts.medium}M</b>
+                <b className="diff-hard">{diffCounts.hard}H</b>
+              </span>
+            </div>
+            <div className="heatmap-grid">
+              {recentDays.map((day) => (
+                <div
+                  key={day.key}
+                  className={`heatmap-cell ${day.count > 0 ? (day.count >= 2 ? 'level-2' : 'level-1') : ''}`}
+                  title={`${day.label}: ${day.count} submission${day.count === 1 ? '' : 's'}`}
+                />
+              ))}
+            </div>
+            <p className="heatmap-caption">
+              Each lit tile represents an Accepted day synced to GitHub.
+            </p>
+          </aside>
+        </section>
 
         {!dashboard.extension.paired && (
           <section
@@ -1224,6 +1367,7 @@ function App() {
               }}
             >
               <input
+                ref={searchInputRef}
                 type="search"
                 value={searchQuery}
                 onChange={(event) => {
@@ -1335,11 +1479,15 @@ function App() {
                   <div className="row-action">
                     {item.sync?.commitUrl ? (
                       <a
+                        className="commit-sha-link"
                         href={item.sync.commitUrl}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Commit ↗
+                        {item.sync.commitSha
+                          ? item.sync.commitSha.slice(0, 7)
+                          : 'Commit'}{' '}
+                        ↗
                       </a>
                     ) : item.sync?.status === 'FAILED' ? (
                       <button
@@ -1429,6 +1577,45 @@ function App() {
         onConfirm={confirmPendingAction}
         busy={busy}
       />
+      {commandOpen && (
+        <div
+          className="cmd-backdrop"
+          onClick={() => setCommandOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick command palette"
+        >
+          <div className="cmd-modal" onClick={(e) => e.stopPropagation()}>
+            <input
+              autoFocus
+              className="cmd-input"
+              value={commandQuery}
+              onChange={(e) => setCommandQuery(e.target.value)}
+              placeholder="Type a command or filter…"
+            />
+            <div className="cmd-list">
+              {commandActions.length === 0 ? (
+                <p className="cmd-empty">No matching commands.</p>
+              ) : (
+                commandActions.map((cmd) => (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    className="cmd-item"
+                    onClick={() => {
+                      setCommandOpen(false);
+                      cmd.run();
+                    }}
+                  >
+                    <span>{cmd.label}</span>
+                    <kbd>{cmd.hint}</kbd>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

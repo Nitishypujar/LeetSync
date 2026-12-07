@@ -52,7 +52,7 @@ function contrast(foreground, background) {
   );
 }
 
-function assertReadable(selectorPattern, background = '#ffffff') {
+function assertReadable(selectorPattern, background = '#11151d') {
   const foreground = color(selectorPattern, 'color');
   assert.ok(
     contrast(foreground, background) >= 4.5,
@@ -69,7 +69,7 @@ function assertBadgeReadable(selectorPattern) {
   );
 }
 
-test('dashboard supporting text meets WCAG AA contrast on white surfaces', () => {
+test('dashboard supporting text meets WCAG AA contrast on dark surfaces', () => {
   [
     '\\.subtle',
     '\\.hero-copy',
@@ -89,7 +89,7 @@ test('dashboard supporting text meets WCAG AA contrast on white surfaces', () =>
     '\\.refresh-timestamp',
     '\\.live-label',
     '\\.text-button',
-  ].forEach((selector) => assertReadable(selector));
+  ].forEach((selector) => assertReadable(selector, '#171c26'));
 });
 
 test('dashboard sync badges meet WCAG AA contrast on their status backgrounds', () => {
@@ -103,10 +103,10 @@ test('dashboard sync badges meet WCAG AA contrast on their status backgrounds', 
 });
 
 test('supporting text on tinted dashboard surfaces remains readable', () => {
-  assertReadable('\\.hero-card-top span', '#edf7ef');
-  assertReadable('\\.hero-sync', '#f2f7f2');
-  assertReadable('\\.hero-sync span', '#f2f7f2');
-  assertReadable('\\.fix-line', '#faf8ef');
-  assertReadable('\\.notice', '#f0f7f1');
-  assertReadable('\\.notice-error', '#fff4f1');
+  assertReadable('\\.hero-card-top span', '#0d1f18');
+  assertReadable('\\.hero-sync', '#0d1f18');
+  assertReadable('\\.hero-sync span', '#0d1f18');
+  assertReadable('\\.fix-line', '#1c170f');
+  assertReadable('\\.notice', '#0d1f18');
+  assertReadable('\\.notice-error', '#1f1215');
 });
