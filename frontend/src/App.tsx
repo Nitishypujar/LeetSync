@@ -500,6 +500,28 @@ function App() {
 
   useEffect(() => {
     if (!hasDashboard) return;
+    let cancelled = false;
+    const probeExtension = async () => {
+      const hello = await extensionMessage({ type: 'LEETSYNC_HELLO' });
+      if (!cancelled) {
+        setExtensionAvailable(Boolean(hello?.available));
+      }
+    };
+    void probeExtension();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') void probeExtension();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [hasDashboard]);
+
+  useEffect(() => {
+    if (!hasDashboard) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -1144,71 +1166,77 @@ function App() {
           </aside>
         </section>
 
-        {!dashboard.extension.paired && (
-          <section
-            className="panel extension-onboarding"
-            aria-labelledby="extension-onboarding-title"
-          >
-            <div className="extension-onboarding-heading">
-              <div>
-                <p className="eyebrow">REQUIRED FIRST-TIME SETUP</p>
-                <h2 id="extension-onboarding-title">
-                  Install the LeetSync extension
-                </h2>
-                <p>
-                  Choose your browser to install LeetSync from its official
-                  extension store. After you return and connect your LeetCode
-                  account, this setup step will be marked complete.
-                </p>
+        {!dashboard.extension.paired &&
+          !dashboard.extension.connected &&
+          !extensionAvailable && (
+            <section
+              className="panel extension-onboarding"
+              aria-labelledby="extension-onboarding-title"
+            >
+              <div className="extension-onboarding-heading">
+                <div>
+                  <p className="eyebrow">REQUIRED FIRST-TIME SETUP</p>
+                  <h2 id="extension-onboarding-title">
+                    Install the LeetSync extension
+                  </h2>
+                  <p>
+                    Choose your browser to install LeetSync from its official
+                    extension store. After you return and connect your LeetCode
+                    account, this setup step will be marked complete.
+                  </p>
+                </div>
+                <span className="extension-store-badge">
+                  Official store install
+                </span>
               </div>
-              <span className="extension-store-badge">
-                Official store install
-              </span>
-            </div>
 
-            <div className="extension-store-actions">
-              {CHROME_STORE_URL ? (
+              <div className="extension-store-actions">
+                {CHROME_STORE_URL ? (
+                  <a
+                    className="button button-primary"
+                    href={CHROME_STORE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Install for Chrome <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  <span className="extension-store-pending">
+                    Chrome listing link is added before public launch
+                  </span>
+                )}
+                {EDGE_ADDONS_URL ? (
+                  <a
+                    className="button button-quiet"
+                    href={EDGE_ADDONS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Install for Edge <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  <span className="extension-store-pending">
+                    Edge listing link is added before public launch
+                  </span>
+                )}
+              </div>
+
+              <div className="extension-onboarding-footer">
+                <span>
+                  After installing, return here, sign in to LeetCode in this
+                  browser, and enter your LeetCode username below. LeetSync
+                  never asks for your LeetCode password.
+                </span>
                 <a
-                  className="button button-primary"
-                  href={CHROME_STORE_URL}
+                  href="https://leetcode.com/"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Install for Chrome <span aria-hidden="true">↗</span>
+                  Open LeetCode ↗
                 </a>
-              ) : (
-                <span className="extension-store-pending">
-                  Chrome listing link is added before public launch
-                </span>
-              )}
-              {EDGE_ADDONS_URL ? (
-                <a
-                  className="button button-quiet"
-                  href={EDGE_ADDONS_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Install for Edge <span aria-hidden="true">↗</span>
-                </a>
-              ) : (
-                <span className="extension-store-pending">
-                  Edge listing link is added before public launch
-                </span>
-              )}
-            </div>
-
-            <div className="extension-onboarding-footer">
-              <span>
-                After installing, return here, sign in to LeetCode in this
-                browser, and enter your LeetCode username below. LeetSync never
-                asks for your LeetCode password.
-              </span>
-              <a href="https://leetcode.com/" target="_blank" rel="noreferrer">
-                Open LeetCode ↗
-              </a>
-            </div>
-          </section>
-        )}
+              </div>
+            </section>
+          )}
 
         <section className="panel setup-panel">
           <div className="section-title">
@@ -1380,9 +1408,9 @@ function App() {
           </div>
           {!dashboard.extension.connected && (
             <p className="fix-line">
-              {dashboard.extension.paired
-                ? 'To reconnect, open or refresh LeetCode in the Edge or Chrome profile where LeetSync is installed. The dashboard can stay open in another browser.'
-                : 'In Chrome or Edge, load the LeetSync folder from the extensions page with Developer mode enabled, then open LeetCode.'}
+              {dashboard.extension.paired || extensionAvailable
+                ? 'Extension detected. Open or refresh LeetCode in this browser profile to finish connecting.'
+                : 'In Chrome or Edge, install the LeetSync extension (or load the extension folder in Developer mode), then open LeetCode.'}
             </p>
           )}
         </section>
