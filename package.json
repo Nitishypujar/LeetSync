@@ -49,6 +49,7 @@
   },
   "overrides": {
     "deepmerge-ts": "^8.0.1",
-    "body-parser": "^2.4.0"
+    "body-parser": "^2.4.0",
+    "effect": "^3.22.6"
   }
 }

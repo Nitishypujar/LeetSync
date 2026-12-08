@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     buildCommand: npm ci && npm run build
-    startCommand: npm run start -w backend
+    startCommand: npm run db:deploy && npm run start -w backend
     healthCheckPath: /health
     autoDeployTrigger: off
     envVars:
@@ -14,7 +14,7 @@ services:
       - key: RUN_SYNC_WORKER
         value: 'true'
       - key: TRUST_CF_CONNECTING_IP
-        value: 'true'
+        value: 'false'
       - key: GITHUB_AUTH_MODE
         value: github_app
       - key: EXTENSION_ID
